@@ -33,3 +33,23 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# env files (keep example)
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+
+# editor / tooling
+.idea/
+.claude/
+graphify-out/
+
+# personal scratch files
+.codex-badges.patch
+/box-list.tsx
+/donut-list.tsx
+/drinks-list.tsx
+/donut-stars-interview-guide.md

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
-import { CreditCard, MapPin, Receipt } from "lucide-react";
+import { AlertTriangle, CreditCard, MapPin, Receipt } from "lucide-react";
 
 import { authFetch } from "@/app/api/authFetch";
 import { useAuth } from "@/app/context/useAuth";
@@ -51,7 +51,10 @@ const emptyGuestAddress = (): GuestAddressState => ({
   country: "",
 });
 
-const formatCurrency = (value: number) =>
+// Prefilled so demo users can just click Pay. This is a well-known test number, not a real card.
+const DEMO_CARD = { cardNumber: "4242 4242 4242 4242", expiry: "12/34", cvc: "123" };
+
+const formatCurrency =(value: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -84,9 +87,9 @@ export default function PaymentPage(): JSX.Element {
   const total = +(subtotal + shipping).toFixed(2);
 
   const [form, setForm] = useState<PaymentState>({
-    cardNumber: "",
-    expiry: "",
-    cvc: "",
+    cardNumber: DEMO_CARD.cardNumber,
+    expiry: DEMO_CARD.expiry,
+    cvc: DEMO_CARD.cvc,
     paymentMethod: "demo-card",
   });
 
@@ -342,6 +345,20 @@ export default function PaymentPage(): JSX.Element {
           </div>
         </section>
 
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 shadow-sm"
+        >
+          <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" strokeWidth={2.1} />
+          <div>
+            <p className="text-sm font-black leading-tight">This is a demo project — no real payments</p>
+            <p className="mt-0.5 text-xs leading-5 text-amber-900">
+              Please <strong>do not enter real payment information</strong>. The card details below are prefilled test
+              values, so you can simply click Pay. No money is charged.
+            </p>
+          </div>
+        </div>
+
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
           <form
             onSubmit={handleSubmit}
@@ -541,6 +558,9 @@ export default function PaymentPage(): JSX.Element {
 
               {form.paymentMethod === "demo-card" && (
                 <div className="mt-3 grid gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-3 sm:p-4">
+                  <p className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900">
+                    Demo card — prefilled with test values. Don&apos;t enter a real card.
+                  </p>
                   <label className="block">
                     <span className="mb-1.5 block text-sm font-semibold text-zinc-700">Card Number</span>
                     <input

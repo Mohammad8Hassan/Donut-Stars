@@ -81,3 +81,22 @@ Applied to `app/menu/page.tsx` and `app/components/BoxBuilder.tsx` — follow th
 - Buttons that only make sense when a collection is non-empty (e.g. a header "Add New X" button when a matching empty-state CTA already exists) should be conditionally rendered on that collection's length, not always shown.
 <!-- END TEMP SESSION NOTE -->
 
+
+## Testing (learning project — go slow)
+
+The user is **new to testing and doing this mainly to learn**. Keep steps small: outline/templates with TODOs first, let the user write the test bodies, then review what they wrote. Don't generate big finished test files unprompted. Explain new concepts when they come up.
+
+**Setup:** Vitest (`npm test` = watch mode, `npx vitest run` = one-shot). Config in `vitest.config.ts` (node env, `@` alias mirrors tsconfig). Tests live next to the code: `foo.ts` → `foo.test.ts`.
+
+**Done so far (29 tests passing):**
+- Stage 1 — pure functions: `lib/orderStatus.test.ts` (`getStatusLabel`, `isTerminalStatus`, incl. `it.each`).
+- Stage 2 — Redux: `app/store/cartSlice.test.ts` covers every reducer (`addItem`, `updateItemByBoxID`, `removeItem`, `removeBoxItem`, `setQuantity`, `clearCart`) and the selectors. Uses a `makeItem(overrides)` helper. `hydrate`/`removeStrays` intentionally untested (trivial / no callers in `app/`).
+- Open nit: `selectCartTotal` test uses default quantity 1 for both items, so it wouldn't catch a dropped `quantity *` — suggest giving different quantities (expected `13`).
+
+**Habits/concepts already taught (reinforce, don't re-explain from scratch):** arrange/act/assert; one `it` per behavior; assert *which* item remains, not just counts; compare against an independent literal, never against the input object (Immer returns new objects but a mutating reducer would make `toEqual(state.items)` trivially pass); "could this test still pass if the code were wrong?"; break the code on purpose to see the test go red; grid of lookup path × outcome to find untested combinations; root state `{ cart: { items } }` (selectors) vs bare slice `{ items }` (reducers).
+
+**Next steps:**
+1. **Stage 3 — mocking** (next, hardest concept so far): `lib/advanceOrders.ts` — fake `lib/db.ts` with `vi.mock`, check the two unscoped `UPDATE`s run (preparing→out_for_delivery, then out_for_delivery→completed). Plan: first read the file together and decide what's worth testing, then build the mock setup in small pieces. Other mock candidate: `lib/rateLimit.ts`.
+2. **Stage 4 — API routes:** call the `POST /api/orders` handler with a fake `Request`; key behavior to test is that it ignores client-sent prices and re-resolves items from the DB.
+3. **Stage 5 (optional) — components** with React Testing Library (e.g. status badge, `CartBar`).
+4. Skip for now: E2E (Playwright) and the SSE stream routes — awkward to test.

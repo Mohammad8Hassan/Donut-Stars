@@ -100,3 +100,18 @@ The user is **new to testing and doing this mainly to learn**. Keep steps small:
 2. **Stage 4 — API routes:** call the `POST /api/orders` handler with a fake `Request`; key behavior to test is that it ignores client-sent prices and re-resolves items from the DB.
 3. **Stage 5 (optional) — components** with React Testing Library (e.g. status badge, `CartBar`).
 4. Skip for now: E2E (Playwright) and the SSE stream routes — awkward to test.
+
+## Codebase exploration
+
+graphify-out/ contains a knowledge graph of this codebase.
+Before using Read or Grep to explore or understand the code,
+query the graph first. Only fall back to Read/Grep for files
+you need to edit or when the graph doesn't answer the question.
+
+## Paid / quota-limited APIs (Gemini, Anthropic, etc.) — hard rule
+
+**Never make live calls to an AI provider (or any quota-limited/paid API) on your own to debug, probe, or test.** That includes scripts, `curl` against `/api/assistant`, a second dev server, retries, "try a few models", and anything in a loop. The user's Gemini free tier is only ~20 requests/day per model, and every call Claude makes comes out of the same quota the user needs to test with. In a past session this used up the user's quota.
+
+- Diagnose with code reading, added logging, type-checks, and the user's own test runs instead. Ask the user to trigger one request and paste the log.
+- If a live call truly seems necessary, ask first, state how many calls it will make, and make at most one.
+- Mock the provider in tests (`vi.mock`) — never hit the real one from a test.

@@ -7,7 +7,8 @@ import { ArrowRight, ShoppingBag } from 'lucide-react'
 import { selectCartCount, selectCartTotal } from '../store/cartSlice'
 import { useAppSelector } from '../store/hooks'
 
-const hideBarPaths = ['/checkout', '/login', '/register', '/payment', ]
+// Exported so MenuAssistant can tell when this bar is on screen (to avoid overlapping it).
+export const hideBarPaths = ['/checkout', '/login', '/register', '/payment', ]
 
 export default function CartBar() {
   const cart = useAppSelector(state => state.cart.items)

@@ -5,6 +5,7 @@ import Navbar from './components/Navbar'
 import { ScrollProvider } from './components/ScrollProvider'
 import { Providers } from './providers'
 import CartBar from './components/CartBar'
+import MenuAssistant from './components/MenuAssistant'
 import { AuthProvider } from './context/AuthContext'
 import Footer from './components/Footer'
 
@@ -40,6 +41,8 @@ export default function RootLayout({
                 </main>
 
                 <CartBar />
+                {/* Global floating AI assistant (inside <Providers> because its cards use the Redux cart) */}
+                <MenuAssistant />
                 <div className="shrink-0">
                   <Footer />
                 </div>

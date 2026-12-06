@@ -18,7 +18,7 @@ import { createMockModel } from "./mockModel";
 
 // Model IDs live in constants so they're easy to find and change.
 // NOTE: the Gemini free tier only allows ~20 requests PER DAY per model per Google project - dev testing can use it up fast.
-const GEMINI_MODEL = "gemini-3.5-flash"; // free tier friendly, good for dev (Google retires old models fast - if you see "no longer available", change this)
+const GEMINI_MODEL = "gemini-3.1-flash-lite"; // free tier friendly, good for dev (Google retires old models fast - if you see "no longer available", change this)
 const CLAUDE_MODEL = "claude-haiku-5-5"; // cheap + fast, used in production
 
 export function getModelConfig() {

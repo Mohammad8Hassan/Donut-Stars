@@ -1,7 +1,7 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import { getAssistantMenuItems } from "./prompt";
+import { getAssistantMenu } from "./prompt";
 import type { AssistantResult } from "./schema";
 
 /*
@@ -15,6 +15,8 @@ import type { AssistantResult } from "./schema";
  * Turn it on with AI_PROVIDER=mock in .env.local (and restart `npm run dev`).
  *
  * Type these "magic words" anywhere in your message to test different UI states:
+ *   #box    -> mode "box": a pre-filled box of a random available size
+ *   #clarify -> mode "clarify": the assistant asks a follow-up question
  *   #empty  -> intro only, no picks (like an off-topic request)
  *   #two    -> only 2 picks instead of 3
  *   #slow   -> long wait before the first token + slow streaming (loading states)
@@ -60,16 +62,34 @@ export function createMockModel() {
         throw new Error("Mock provider error (#error) - simulating a 503 'high demand'");
       }
 
-      // Build a fake answer that uses REAL menu ids, so the cards resolve.
+      // Build a fake answer that uses REAL menu ids, so the UI can resolve them.
+      const menu = await getAssistantMenu();
       let result: AssistantResult;
-      if (message.includes("#empty")) {
-        result = { intro: "Sorry, I can only help with our donuts and drinks!", picks: [] };
+
+      if (message.includes("#clarify")) {
+        result = { mode: "clarify", intro: "(Mock) Sweet or something more savoury - and is it just for you?" };
+      } else if (message.includes("#box")) {
+        // Random box size, then random donuts whose quantities add up to it.
+        const size = shuffle(menu.boxes)[0]?.size ?? 6;
+        const counts = new Map<string, number>();
+        const flavours = shuffle(menu.donuts).slice(0, 3); // 3 different flavours
+        for (let i = 0; i < size && flavours.length > 0; i++) {
+          const id = flavours[i % flavours.length].id;
+          counts.set(id, (counts.get(id) ?? 0) + 1);
+        }
+        result = {
+          mode: "box",
+          intro: `(Mock) Here's a box of ${size} I put together for you!`,
+          box: { size, donuts: Array.from(counts, ([id, quantity]) => ({ id, quantity })) },
+        };
+      } else if (message.includes("#empty")) {
+        result = { mode: "picks", intro: "Sorry, I can only help with our donuts and drinks!", picks: [] };
       } else {
         const count = message.includes("#two") ? 2 : 3;
-        const picks = shuffle(await getAssistantMenuItems())
+        const picks = shuffle([...menu.donuts, ...menu.drinks])
           .slice(0, count)
           .map((item, i) => ({ id: item.id, reason: MOCK_REASONS[i % MOCK_REASONS.length] }));
-        result = { intro: "(Mock) Here are a few picks I think you'll love!", picks };
+        result = { mode: "picks", intro: "(Mock) Here are a few picks I think you'll love!", picks };
       }
 
       // Split the JSON into small pieces so it "types out" like a real model.

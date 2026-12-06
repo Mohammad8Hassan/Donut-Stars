@@ -115,3 +115,32 @@ you need to edit or when the graph doesn't answer the question.
 - Diagnose with code reading, added logging, type-checks, and the user's own test runs instead. Ask the user to trigger one request and paste the log.
 - If a live call truly seems necessary, ask first, state how many calls it will make, and make at most one.
 - Mock the provider in tests (`vi.mock`) — never hit the real one from a test.
+
+## AI menu assistant (status as of 2026-12-02)
+
+Floating global widget: customer types naturally; the model picks a `mode` and the panel renders a matching result (2–3 pick cards / a pre-filled box / a follow-up question), all with add-to-cart. User wants code commented and new concepts explained (learning project). Develop and test UI in mock mode (`AI_PROVIDER=mock`); only the user runs real-model requests (see quota rule above).
+
+**Files**
+- `lib/ai/model.ts` — `getModelConfig()` switches on `AI_PROVIDER`: `google` (`gemini-3.5-flash`, `thinkingLevel: "low"`), `anthropic` (`claude-haiku-5-5`, prod, paid), `mock`. Restart dev server after changing `.env.local`.
+- `lib/ai/schema.ts` — flat zod `assistantSchema` `{ mode, intro, picks?, box? }`; `ASSISTANT_MODES` = `picks | box | clarify` (only list modes whose UI exists — the prompt reads them). `box = { size, donuts: [{ id, quantity }] }`. `requestSchema` `{ message ≤300 chars }`. Shared client/server — no server imports.
+- `lib/ai/prompt.ts` — `getAssistantMenu()` (full menu, 60s module cache) + `buildSystemPrompt()` (mode rules, item lines `id | donut/drink | ...`, available box sizes).
+- `lib/ai/mockModel.ts` — `MockLanguageModelV4` from `ai/test`, streams real menu ids. Magic words: `#box #clarify #empty #two #slow #error #429`. Mock mode skips rate limits.
+- `app/api/assistant/route.ts` — POST: kill switch `AI_ASSISTANT_ENABLED=false` → 503; in-memory rate limits (8/10min/IP, 30/day/IP, 500/day global — fine for single Railway instance); `streamText` + `Output.object`, `maxOutputTokens` 300, `maxRetries: 0`, 20s `abortSignal`, `onError`/`onAbort`/`onFinish` logging; returns `createTextStreamResponse({ stream: toTextStream({ stream: result.stream }) })`.
+- `app/components/MenuAssistant.tsx` — mounted once in `app/layout.tsx` (inside Providers), hidden on `/admin`. Minimized = gradient "Ask AI" pill bottom-left (lifts above CartBar on mobile via exported `hideBarPaths`); open = non-blocking floating panel. `useObject` lives in the always-mounted root so minimizing keeps answers. Fetches `/api/menu` lazily on first open. `PickCard` = compact MenuItem + `QuantitySelector`. Box mode: `BoxSuggestionCard` (Add box → `addItem` with fresh `boxID`, same payload as BoxBuilder; Customize → opens `BoxBuilder` in build mode via its new optional `initialContents` prop). Clarify mode: intro shown as a question bubble.
+
+**Key design rule:** the model only returns product **ids**; name/price/image always come from the real menu (unknown ids dropped, dupes removed). `/api/orders` re-prices server-side anyway.
+
+**Gotchas learned**
+- `ai` v7: `streamObject` and `experimental_useObject` are gone → `streamText({ output: Output.object(...) })` + `useObject`. `system` → `instructions`; `result.toTextStreamResponse()` deprecated. Check `node_modules/ai/docs` before using SDK APIs.
+- Stream errors don't throw (try/catch never sees them) and the response is already 200 → client sees empty object → UI shows generic "couldn't answer". Aborts are silent too (only `onAbort`).
+- Gemini: retires models fast (2.5-* "no longer available to new users"); free tier ≈20 req/day/model; frequent 503 "high demand" on `gemini-3.5-flash`; Gemini 3 uses `thinkingLevel` (not `thinkingBudget`), `minimal` rejected by 3.5-flash.
+- Open/deferred: friendly "busy" message for provider 503s (user: leave it, prod will be paid). No tests yet for the assistant (candidates: `getModelConfig`, id→card resolution, route 429 — mock the provider).
+
+**Decided 2026-12-02:** one request; the model picks the task via `mode` in a flat schema (safer than discriminatedUnion across Gemini/Claude). Tool calling (useChat + tools) was considered and **rejected by the user as over-engineered — don't re-propose it.**
+
+**Progress:** foundation ✅ · (1) box ✅ · clarify ✅ (box/clarify verified in mock mode only, not yet against a real model) · **(2) group — NEXT** · (4) order.
+
+**Recipe for adding a mode** (keep this order): 1) `schema.ts`: add to `ASSISTANT_MODES` + optional fields; 2) `prompt.ts`: add the mode rule; 3) `mockModel.ts`: add a `#<mode>` magic word; 4) `MenuAssistant.tsx`: resolve ids against `itemsById`/`menu` (drop unknown, cap counts), render a result card, include it in `resultCount`, `key={askCount}` on stateful cards; 5) verify in mock mode on a throwaway server (`AI_PROVIDER=mock GOOGLE_GENERATIVE_AI_API_KEY= ANTHROPIC_API_KEY= npx next dev -p 3100`, blanked keys = can't hit a real provider; kill it after); 6) update this section.
+
+- **(2) group / budget** — e.g. "feed 8 people under $30": `group = { people?, budget?, items: [{ id, quantity }] }` (donuts+drinks). UI computes the total from REAL menu prices and shows it vs. the budget (the stream is already 200 by the time the model finishes, so the server can't reject it — and `/api/orders` re-prices anyway); "Add all" dispatches `addItem` per item with its quantity.
+- **(4) order** — "where's my order 123?": model only *extracts* `{ orderId?, phone? }`; the UI then calls existing `/api/orders/track` (guest, id+phone) or uses active orders (logged-in session) and shows status via `lib/orderStatus.ts`. Order data never goes to the model. Needs a short security review (no leaking orders without id+phone match / session).

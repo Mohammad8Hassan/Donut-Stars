@@ -24,6 +24,9 @@ interface DonutBoxModalProps {
   setBuilderMode: Dispatch<SetStateAction<"build" | "remove" | "edit">>;
   setSelectedBox: Dispatch<SetStateAction<ICartItem | undefined>>;
   donuts: IItem[];
+  // Optional: pre-fill a NEW box (build mode only), e.g. from the AI assistant.
+  // Shorter than the box size -> remaining slots stay empty for the customer to fill.
+  initialContents?: IItem[];
 }
 
 const formatCurrency = (value: number) =>
@@ -33,6 +36,26 @@ const formatCurrency = (value: number) =>
     minimumFractionDigits: 2,
   }).format(value);
 
+// Which donuts the slots start with:
+// - edit mode: the box's current contents (existing behaviour)
+// - build mode + initialContents: those donuts, padded with empty slots
+// - otherwise: all slots empty
+function getInitialSlots(
+  mode: DonutBoxModalProps["mode"],
+  boxItem: ICartItem,
+  initialContents?: IItem[]
+): (IItem | null)[] {
+  const size = boxItem.size || 3;
+  if (mode == "edit" && boxItem.contents && boxItem.contents.length > 0) {
+    return boxItem.contents;
+  }
+  if (mode == "build" && initialContents && initialContents.length > 0) {
+    const filled = initialContents.slice(0, size);
+    return [...filled, ...Array(size - filled.length).fill(null)];
+  }
+  return Array(size).fill(null);
+}
+
 export default function BoxBuilder({
   isOpen,
   onClose,
@@ -41,12 +64,11 @@ export default function BoxBuilder({
   setBuilderMode,
   setSelectedBox,
   donuts,
+  initialContents,
 }: DonutBoxModalProps) {
   const capacity = boxItem.size || 3;
   const [selected, setSelected] = useState<(IItem | null)[]>(() =>
-    mode == "edit" && boxItem.contents && boxItem.contents.length > 0
-      ? boxItem.contents
-      : Array(capacity).fill(null)
+    getInitialSlots(mode, boxItem, initialContents)
   );
 
   const cart = useAppSelector((state) => state.cart.items);
@@ -57,12 +79,8 @@ export default function BoxBuilder({
   const filledCount = selected.filter(Boolean).length;
 
   useEffect(() => {
-    setSelected(
-      mode == "edit" && boxItem.contents && boxItem.contents.length > 0
-        ? boxItem.contents
-        : Array(boxItem.size || 3).fill(null)
-    );
-  }, [boxItem, mode]);
+    setSelected(getInitialSlots(mode, boxItem, initialContents));
+  }, [boxItem, mode, initialContents]);
 
   useEffect(() => {
     if (!isOpen) return;

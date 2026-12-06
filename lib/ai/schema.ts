@@ -20,12 +20,32 @@ import { z } from "zod";
 
 export const MAX_PICKS = 3;
 
+/*
+ * NEW CONCEPT - "mode" (intent classification):
+ * The customer just types naturally ("box of 6 for a party", "something
+ * fruity"). The model decides WHICH task that is and reports it in `mode`.
+ * The UI then shows a different result for each mode.
+ *
+ * The schema is "flat": every mode's fields live side by side and are optional,
+ * and only the fields for the chosen mode get filled. (Zod also has
+ * discriminatedUnion for "exactly one of these shapes", but flat schemas work
+ * more reliably across AI providers.)
+ *
+ * Add a mode here ONLY once its UI exists - the prompt lists these, so the
+ * model would otherwise pick a mode the app can't show yet.
+ */
+export const ASSISTANT_MODES = ["picks", "box", "clarify"] as const;
+export type AssistantMode = (typeof ASSISTANT_MODES)[number];
+
 export const assistantSchema = z.object({
-  // One short friendly sentence shown above the cards.
+  // Listed FIRST so it streams first: the UI knows what to render early.
+  mode: z.enum(ASSISTANT_MODES),
+
+  // One short friendly sentence. In "clarify" mode this IS the follow-up question.
   intro: z.string().max(160),
 
-  // The recommendations. NOTE: the model only gives us an `id` and a `reason`.
-  // Name / price / image are looked up from the real menu using that id, so the
+  // mode "picks": 2-3 recommendations. NOTE: only an `id` and a `reason` -
+  // name / price / image are looked up from the real menu using that id, so the
   // AI can never invent a product or a price.
   picks: z
     .array(
@@ -34,7 +54,25 @@ export const assistantSchema = z.object({
         reason: z.string().max(120), // why this item fits what the customer asked
       })
     )
-    .max(MAX_PICKS),
+    .max(MAX_PICKS)
+    .optional(),
+
+  // mode "box": a pre-filled box. `size` picks the box product (3/6/12);
+  // `donuts` are donut ids with how many of each. The UI double-checks all of
+  // it (unknown ids dropped, total trimmed/padded to the box size).
+  box: z
+    .object({
+      size: z.number().int(),
+      donuts: z
+        .array(
+          z.object({
+            id: z.string(),
+            quantity: z.number().int().min(1),
+          })
+        )
+        .max(12),
+    })
+    .optional(),
 });
 
 // The TypeScript type derived from the schema above.

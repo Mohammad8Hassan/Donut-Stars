@@ -1,43 +1,9 @@
--- =========================================================
--- DONUT SHOP DATABASE SCHEMA
--- =========================================================
--- Important design rules for agents:
---
--- 1) All menu items (donuts, drinks, boxes) are stored in `products`.
--- 2) Boxes are identified by products.capacity != NULL.
--- 3) Donuts and drinks have capacity = NULL.
--- 4) order_items always reference products.id.
--- 5) If the ordered product is a box, its selected donuts are stored
---    in order_item_box_contents.
---
--- Example:
--- products
--- id | name           | capacity
--- 1  | Chocolate Donut| NULL
--- 2  | Regular Coffee | NULL
--- 3  | 6-Donut Box    | 6
---
--- order_items
--- id | order_id | product_id
--- 5  | 10       | 3   <-- 6-donut box
---
--- order_item_box_contents
--- order_item_id | donut_product_id | quantity
--- 5             | 1                | 2
--- 5             | 4                | 4
---
--- This means the customer selected 6 donuts inside that box.
--- =========================================================
-
+-- Donut Stars database schema
 
 DROP TABLE IF EXISTS users;
 
 
--- =========================================================
 -- ROLES
--- =========================================================
--- User roles such as: admin, customer
--- Referenced by users.role_id
 CREATE TABLE roles (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(50) NOT NULL UNIQUE
@@ -45,11 +11,7 @@ CREATE TABLE roles (
 
 
 
--- =========================================================
 -- USERS
--- =========================================================
--- Registered accounts.
--- role_id determines permissions.
 CREATE TABLE users (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -77,10 +39,7 @@ CREATE TABLE users (
 
 
 
--- =========================================================
 -- ADDRESSES
--- =========================================================
--- Users may store multiple delivery addresses.
 CREATE TABLE addresses (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -102,13 +61,8 @@ CREATE TABLE addresses (
 
 
 
--- =========================================================
 -- PRODUCT CATEGORIES
--- =========================================================
--- Typical rows:
--- 1 = Donuts
--- 2 = Drinks
--- 3 = Boxes
+-- Donuts, Drinks, Boxes
 CREATE TABLE categories (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL UNIQUE
@@ -116,31 +70,9 @@ CREATE TABLE categories (
 
 
 
--- =========================================================
 -- PRODUCTS
--- =========================================================
--- Central catalog table.
--- Stores ALL menu items:
---   donuts
---   drinks
---   boxes
---
--- How to detect product type:
---
--- Donut:
---   category = Donuts
---   capacity = NULL
---
--- Drink:
---   category = Drinks
---   capacity = NULL
---
--- Box product:
---   category = Boxes
---   capacity = 3 / 6 / 12
---
--- Boxes themselves contain no predefined donuts.
--- Their chosen donuts are stored per order in order_item_box_contents.
+-- Donuts, drinks and boxes. Boxes have capacity 3/6/12 (NULL otherwise) and no
+-- fixed contents: the chosen donuts are stored per order.
 CREATE TABLE products (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -174,19 +106,9 @@ CREATE TABLE products (
 
 
 
--- =========================================================
 -- ORDERS
--- =========================================================
--- Represents a purchase.
--- user_id may be NULL for guest checkout.
---
--- Address fields are stored as a snapshot on the order itself,
--- so old orders remain accurate even if the user later edits or
--- deletes saved addresses.
---
--- Payment fields store safe operational details only.
--- Do NOT store full card number, expiry, or CVV.
--- payment_meta may store gateway/provider-specific extra data.
+-- user_id is NULL for guest checkout. The address is snapshotted so old orders
+-- stay accurate. Never store full card numbers, expiry or CVV.
 CREATE TABLE orders (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
@@ -232,19 +154,7 @@ CREATE TABLE orders (
 
 
 
--- =========================================================
 -- ORDER ITEMS
--- =========================================================
--- One row per product purchased.
---
--- product_id ALWAYS references products.id.
---
--- If the product is a donut or drink:
---   nothing special is needed.
---
--- If the product is a box (capacity != NULL):
---   its selected donuts will appear in
---   order_item_box_contents.
 CREATE TABLE order_items (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 
@@ -275,26 +185,8 @@ CREATE TABLE order_items (
 
 
 
--- =========================================================
 -- ORDER ITEM BOX CONTENTS
--- =========================================================
--- Stores which donuts were selected inside a purchased box.
---
--- Each row belongs to ONE order item.
--- order_item_id must reference a box product.
---
--- donut_product_id must reference a donut product.
---
--- Example:
---
--- order_items
--- id | product_id
--- 7  | (6-donut box)
---
--- order_item_box_contents
--- order_item_id | donut_product_id | quantity
--- 7             | chocolate donut  | 2
--- 7             | strawberry donut | 4
+-- Donuts chosen for a box line item
 CREATE TABLE order_item_box_contents (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 
@@ -322,10 +214,8 @@ CREATE TABLE order_item_box_contents (
 
 
 
--- =========================================================
 -- SESSIONS
--- =========================================================
--- Optional server-side session store.
+-- Optional server-side session store
 CREATE TABLE sessions (
   id VARCHAR(255) NOT NULL,
 
@@ -350,10 +240,7 @@ CREATE TABLE sessions (
 
 
 
--- =========================================================
 -- PASSWORD RESETS
--- =========================================================
--- Password recovery tokens.
 CREATE TABLE password_resets (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
 
@@ -378,19 +265,8 @@ CREATE TABLE password_resets (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- =========================================================
 -- TAGS
--- =========================================================
--- Reusable product badges / labels.
--- Examples:
---   fruit
---   bestseller
---   seasonal
---   new
---
--- These are NOT product categories.
--- Categories answer "what kind of product is this?"
--- Tags answer "what extra label/attribute does it have?"
+-- Product badges (fruit, bestseller, ...), separate from categories
 CREATE TABLE tags (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(50) NOT NULL,
@@ -400,24 +276,7 @@ CREATE TABLE tags (
 
 
 
--- =========================================================
 -- PRODUCT_TAGS
--- =========================================================
--- Junction table between products and tags.
---
--- One product can have many tags.
--- One tag can belong to many products.
---
--- Example:
--- products: Mango Donut
--- tags: fruit, bestseller
--- product_tags:
---   (product_id = Mango Donut, tag_id = fruit)
---   (product_id = Mango Donut, tag_id = bestseller)
---
--- ON DELETE CASCADE means:
--- - if a product is deleted, its product_tags links are deleted too
--- - if a tag is deleted, its product_tags links are deleted too
 CREATE TABLE product_tags (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   product_id BIGINT UNSIGNED NOT NULL,

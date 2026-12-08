@@ -1,65 +1,35 @@
 import { z } from "zod";
 
-/*
- * NEW CONCEPT - "zod":
- * Zod is a library for describing the *shape* of data in code, e.g.
- * "an object with a string `intro` and an array of up to 3 picks".
- * One zod schema gives you three things at once:
- *   1. a runtime validator   (schema.safeParse(data) tells you if data matches)
- *   2. a TypeScript type     (z.infer<typeof schema>) - no need to write it twice
- *   3. a description the AI SDK can send to the model ("answer in this shape")
- *
- * NEW CONCEPT - "structured output":
- * Instead of letting the AI write free text, we hand it this schema and the SDK
- * forces/validates a JSON answer in exactly this shape. That's why the UI can
- * safely render cards from it.
- *
- * This file is imported by BOTH the API route (server) and the React component
- * (browser), so keep it free of server-only imports (no db, no env vars).
- */
+// Shared by the API route and the client: no server-only imports here.
 
 export const MAX_PICKS = 3;
 
-/*
- * NEW CONCEPT - "mode" (intent classification):
- * The customer just types naturally ("box of 6 for a party", "something
- * fruity"). The model decides WHICH task that is and reports it in `mode`.
- * The UI then shows a different result for each mode.
- *
- * The schema is "flat": every mode's fields live side by side and are optional,
- * and only the fields for the chosen mode get filled. (Zod also has
- * discriminatedUnion for "exactly one of these shapes", but flat schemas work
- * more reliably across AI providers.)
- *
- * Add a mode here ONLY once its UI exists - the prompt lists these, so the
- * model would otherwise pick a mode the app can't show yet.
- */
-export const ASSISTANT_MODES = ["picks", "box", "clarify"] as const;
+// The model reports which task the message is in `mode`. The schema is flat (rather
+// than a discriminated union) because that works more reliably across providers.
+// Only list modes that have UI: the prompt offers all of them to the model.
+// "clear" has no fields: the client confirms and clears the cart itself
+export const ASSISTANT_MODES = ["picks", "box", "clarify", "clear"] as const;
 export type AssistantMode = (typeof ASSISTANT_MODES)[number];
 
 export const assistantSchema = z.object({
-  // Listed FIRST so it streams first: the UI knows what to render early.
+  // First, so it streams first
   mode: z.enum(ASSISTANT_MODES),
 
-  // One short friendly sentence. In "clarify" mode this IS the follow-up question.
+  // In "clarify" mode this is the follow-up question
   intro: z.string().max(160),
 
-  // mode "picks": 2-3 recommendations. NOTE: only an `id` and a `reason` -
-  // name / price / image are looked up from the real menu using that id, so the
-  // AI can never invent a product or a price.
+  // Ids only, so the model can't invent products or prices
   picks: z
     .array(
       z.object({
-        id: z.string(), // must match a product id from the menu we gave the model
-        reason: z.string().max(120), // why this item fits what the customer asked
+        id: z.string(),
+        reason: z.string().max(120),
       })
     )
     .max(MAX_PICKS)
     .optional(),
 
-  // mode "box": a pre-filled box. `size` picks the box product (3/6/12);
-  // `donuts` are donut ids with how many of each. The UI double-checks all of
-  // it (unknown ids dropped, total trimmed/padded to the box size).
+  // The client drops unknown ids and caps the total at the box size
   box: z
     .object({
       size: z.number().int(),
@@ -75,11 +45,9 @@ export const assistantSchema = z.object({
     .optional(),
 });
 
-// The TypeScript type derived from the schema above.
 export type AssistantResult = z.infer<typeof assistantSchema>;
 
-// What the browser sends to the API. Capping length here is a cost guardrail:
-// shorter input = fewer input tokens = cheaper.
+// Capped to limit input cost
 export const MAX_MESSAGE_CHARS = 300;
 
 export const requestSchema = z.object({

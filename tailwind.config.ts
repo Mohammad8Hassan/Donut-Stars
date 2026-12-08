@@ -67,6 +67,11 @@ const config: Config = {
   				'0%, 100%': { opacity: '0', transform: 'scale(0.96)' },
   				'50%': { opacity: '1', transform: 'scale(1.04)' }
   			},
+  			// Gentle idle glow for the minimized assistant pill: never fully off, small range
+  			glowSoft: {
+  				'0%, 100%': { opacity: '0.25', transform: 'scale(0.98)' },
+  				'50%': { opacity: '0.5', transform: 'scale(1.02)' }
+  			},
   			bob: {
   				'0%, 100%': { transform: 'translateY(0)' },
   				'50%': { transform: 'translateY(-15%)' }
@@ -88,6 +93,7 @@ const config: Config = {
   		},
   		animation: {
   			'glow-pulse': 'glowPulse 1.2s ease-in-out infinite',
+  			'glow-soft': 'glowSoft 3.5s ease-in-out infinite',
   			bob: 'bob 1.4s ease-in-out infinite',
   			steam: 'steam 1.6s ease-out infinite',
   			drive: 'drive 1.6s ease-in-out infinite',

@@ -2,22 +2,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { advanceOrders } from "@/lib/advanceOrders";
 import { db } from "@/lib/db";
 
-// Replace the real MySQL pool with a fake. vi.mock is hoisted above the
-// imports, so advanceOrders.ts receives this fake when it imports "@/lib/db".
 vi.mock("@/lib/db", () => ({
   db: { query: vi.fn() },
 }));
 
-// `db.query` is now a spy. TypeScript doesn't know that, so we cast once here.
 const query = db.query as unknown as ReturnType<typeof vi.fn>;
 
-// mysql2 resolves `db.query` to a tuple: [resultHeader, fields].
-// This helper builds the fake version so each test stays short.
+// mysql2 resolves to [resultHeader, fields]
 const fakeResult = (affectedRows: number) => [{ affectedRows }, undefined];
 
 describe("advanceOrders", () => {
   beforeEach(() => {
-    // Wipe calls and canned answers so tests don't leak into each other.
     query.mockReset();
   });
 

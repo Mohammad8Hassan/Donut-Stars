@@ -17,7 +17,7 @@ A donut shop e-commerce site: browse a menu (donuts, drinks, build-your-own boxe
 
 Per `AGENTS.md`: use [BoxBuilder.tsx](app/components/BoxBuilder.tsx) and [CartBar.tsx](app/components/CartBar.tsx) as the visual/interaction reference for all new UI unless told otherwise — match their spacing, animation, and component patterns.
 
-## Data model (see `db/schema.sql` for full comments)
+## Data model (see `db/schema.sql`)
 
 - **`products`** is the single table for donuts, drinks, *and* boxes. There is no separate boxes table.
   - `category_id` → `categories` (Donuts / Drinks / Boxes).
@@ -57,10 +57,13 @@ Both `trackOrder` and `getActiveOrders` (`orderApi.ts`) follow the same two-phas
 
 ## Known rough edges (don't "fix" silently — flag before touching)
 
-- **JWT secrets are hardcoded** in `lib/auth.ts` and `lib/session.ts` (`"shhhhh"`, `"shhhhhawy"`) instead of read from env — same secret string is duplicated across files, so an edit to one must be mirrored in both.
-- **DB credentials are hardcoded** in `lib/db.ts` (not from env vars), unlike `CRON_SECRET` which correctly comes from `.env.local`.
-- Several `route copy.ts` / `Section copy.tsx` files exist alongside their originals (`app/api/login/route copy.ts`, `app/api/me/route copy.ts`, `app/api/register/route copy.ts`, `app/components/Section copy.tsx`) — likely stale scratch copies, not imported anywhere. Confirm before deleting or editing the "original" so you don't edit the wrong one.
+- `app/components/Section copy.tsx` is a leftover scratch copy next to the original. Confirm before deleting it, and don't edit it by mistake.
+- `.env.example` only lists the AI variables (the full list is in `README.md`), and its provider comments are out of date. `README.md` has a Sprinkle section; keep it in step with changes to the assistant.
 - Heavy `console.log` instrumentation throughout `cartSlice.ts` and the API routes — treat as intentional debug logging already in place, not something to clean up unprompted.
+
+## Secrets
+
+All secrets come from env vars (`.env.local` locally, Railway variables in production): `DB_*`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (read through `lib/auth.ts`), `ADMIN_SETUP_KEY`, `CRON_SECRET`, `GOOGLE_GENERATIVE_AI_API_KEY`. Never hardcode one, and never put a real value in a committed file.
 
 ## Conventions
 
@@ -88,7 +91,7 @@ The user is **new to testing and doing this mainly to learn**. Keep steps small:
 
 **Setup:** Vitest (`npm test` = watch mode, `npx vitest run` = one-shot). Config in `vitest.config.ts` (node env, `@` alias mirrors tsconfig). Tests live next to the code: `foo.ts` → `foo.test.ts`.
 
-**Done so far (29 tests passing):**
+**Done so far (29 real tests passing; `npx vitest run` reports 33 because of the 4 empty ones below):**
 - Stage 1 — pure functions: `lib/orderStatus.test.ts` (`getStatusLabel`, `isTerminalStatus`, incl. `it.each`).
 - Stage 2 — Redux: `app/store/cartSlice.test.ts` covers every reducer (`addItem`, `updateItemByBoxID`, `removeItem`, `removeBoxItem`, `setQuantity`, `clearCart`) and the selectors. Uses a `makeItem(overrides)` helper. `hydrate`/`removeStrays` intentionally untested (trivial / no callers in `app/`).
 - Open nit: `selectCartTotal` test uses default quantity 1 for both items, so it wouldn't catch a dropped `quantity *` — suggest giving different quantities (expected `13`).
@@ -96,7 +99,7 @@ The user is **new to testing and doing this mainly to learn**. Keep steps small:
 **Habits/concepts already taught (reinforce, don't re-explain from scratch):** arrange/act/assert; one `it` per behavior; assert *which* item remains, not just counts; compare against an independent literal, never against the input object (Immer returns new objects but a mutating reducer would make `toEqual(state.items)` trivially pass); "could this test still pass if the code were wrong?"; break the code on purpose to see the test go red; grid of lookup path × outcome to find untested combinations; root state `{ cart: { items } }` (selectors) vs bare slice `{ items }` (reducers).
 
 **Next steps:**
-1. **Stage 3 — mocking** (next, hardest concept so far): `lib/advanceOrders.ts` — fake `lib/db.ts` with `vi.mock`, check the two unscoped `UPDATE`s run (preparing→out_for_delivery, then out_for_delivery→completed). Plan: first read the file together and decide what's worth testing, then build the mock setup in small pieces. Other mock candidate: `lib/rateLimit.ts`.
+1. **Stage 3 — mocking** (in progress, hardest concept so far): `lib/advanceOrders.test.ts` has the `vi.mock` setup and 4 `it` blocks with TODOs for the user to fill in. Their bodies are empty, so they pass without checking anything. Order under test: the completed `UPDATE` runs first, then out_for_delivery. Other mock candidate: `lib/rateLimit.ts`.
 2. **Stage 4 — API routes:** call the `POST /api/orders` handler with a fake `Request`; key behavior to test is that it ignores client-sent prices and re-resolves items from the DB.
 3. **Stage 5 (optional) — components** with React Testing Library (e.g. status badge, `CartBar`).
 4. Skip for now: E2E (Playwright) and the SSE stream routes — awkward to test.
@@ -110,35 +113,43 @@ you need to edit or when the graph doesn't answer the question.
 
 ## Paid / quota-limited APIs (Gemini, Anthropic, etc.) — hard rule
 
-**Never make live calls to an AI provider (or any quota-limited/paid API) on your own to debug, probe, or test.** That includes scripts, `curl` against `/api/assistant`, a second dev server, retries, "try a few models", and anything in a loop. The user's Gemini free tier is only ~20 requests/day per model, and every call Claude makes comes out of the same quota the user needs to test with. In a past session this used up the user's quota.
+**Never make live calls to an AI provider (or any quota-limited/paid API) on your own to debug, probe, or test.** That includes scripts, `curl` against `/api/assistant`, a second dev server, retries, "try a few models", and anything in a loop. The user is now on **paid-tier Gemini** (not the free tier, and not Anthropic), so every call costs real money and counts against their quota. In a past session (free tier, ~20 req/day) Claude's calls used up the user's quota.
 
 - Diagnose with code reading, added logging, type-checks, and the user's own test runs instead. Ask the user to trigger one request and paste the log.
 - If a live call truly seems necessary, ask first, state how many calls it will make, and make at most one.
 - Mock the provider in tests (`vi.mock`) — never hit the real one from a test.
 
-## AI menu assistant (status as of 2026-12-02)
+## Cart bar
 
-Floating global widget: customer types naturally; the model picks a `mode` and the panel renders a matching result (2–3 pick cards / a pre-filled box / a follow-up question), all with add-to-cart. User wants code commented and new concepts explained (learning project). Develop and test UI in mock mode (`AI_PROVIDER=mock`); only the user runs real-model requests (see quota rule above).
+`app/components/CartBar.tsx` was made compact (2026-12-07): one row, about 62px high, 340px wide on `sm+`, no eyebrow label. Keep it that size. The assistant launcher sits above it on phones (`bottom-[5.5rem]` in `MenuAssistant.tsx`), so change both together.
+
+## Sprinkle, the AI menu assistant (status as of 2026-12-07)
+
+The assistant is called **Sprinkle** in all customer-facing text (launcher "Ask Sprinkle", header subtitle "AI donut helper" so it's clear it is AI). Its mascot is `app/components/SprinkleIcon.tsx` (inline SVG; `face={false}` + `animate-spin` is the loading spinner), and its voice is set at the top of `lib/ai/prompt.ts`. File and route names stay `assistant`.
+
+Floating global widget: customer types naturally; the model picks a `mode` and the panel renders a matching result (2–3 pick cards / a pre-filled box / a follow-up question), all with add-to-cart. It is a learning project, so explain new concepts **in chat**. Code comments stay short and developer-style (the "why", no tutorials): the user had the explanatory ones removed on 2026-12-07 because this is a portfolio repo. Develop and test UI in mock mode (`AI_PROVIDER=mock`); only the user runs real-model requests (see quota rule above).
 
 **Files**
-- `lib/ai/model.ts` — `getModelConfig()` switches on `AI_PROVIDER`: `google` (`gemini-3.5-flash`, `thinkingLevel: "low"`), `anthropic` (`claude-haiku-5-5`, prod, paid), `mock`. Restart dev server after changing `.env.local`.
-- `lib/ai/schema.ts` — flat zod `assistantSchema` `{ mode, intro, picks?, box? }`; `ASSISTANT_MODES` = `picks | box | clarify` (only list modes whose UI exists — the prompt reads them). `box = { size, donuts: [{ id, quantity }] }`. `requestSchema` `{ message ≤300 chars }`. Shared client/server — no server imports.
-- `lib/ai/prompt.ts` — `getAssistantMenu()` (full menu, 60s module cache) + `buildSystemPrompt()` (mode rules, item lines `id | donut/drink | ...`, available box sizes).
-- `lib/ai/mockModel.ts` — `MockLanguageModelV4` from `ai/test`, streams real menu ids. Magic words: `#box #clarify #empty #two #slow #error #429`. Mock mode skips rate limits.
+- `lib/ai/model.ts` — `getModelConfig()` switches on `AI_PROVIDER`: `google` (`gemini-3.1-flash-lite`, `thinkingLevel: "low"`), `anthropic` (`claude-haiku-5-5`, no longer used — user switched to paid Gemini), `mock`. Restart dev server after changing `.env.local`.
+- `lib/ai/schema.ts` — flat zod `assistantSchema` `{ mode, intro, picks?, box? }`; `ASSISTANT_MODES` = `picks | box | clarify | clear` (only list modes whose UI exists — the prompt reads them). `box = { size, donuts: [{ id, quantity }] }`. `requestSchema` `{ message ≤300 chars }`. Shared client/server — no server imports.
+- `lib/ai/prompt.ts` — `getAssistantMenu()` (full menu, loaded once per server process; restart after menu changes) + `buildSystemPrompt()` (mode rules, item lines `id | donut/drink | ...`, available box sizes).
+- `lib/ai/mockModel.ts` — `MockLanguageModelV4` from `ai/test`, streams real menu ids. Magic words: `#box #clarify #clear #empty #two #slow #error #429`. Mock mode skips rate limits.
 - `app/api/assistant/route.ts` — POST: kill switch `AI_ASSISTANT_ENABLED=false` → 503; in-memory rate limits (8/10min/IP, 30/day/IP, 500/day global — fine for single Railway instance); `streamText` + `Output.object`, `maxOutputTokens` 300, `maxRetries: 0`, 20s `abortSignal`, `onError`/`onAbort`/`onFinish` logging; returns `createTextStreamResponse({ stream: toTextStream({ stream: result.stream }) })`.
-- `app/components/MenuAssistant.tsx` — mounted once in `app/layout.tsx` (inside Providers), hidden on `/admin`. Minimized = gradient "Ask AI" pill bottom-left (lifts above CartBar on mobile via exported `hideBarPaths`); open = non-blocking floating panel. `useObject` lives in the always-mounted root so minimizing keeps answers. Fetches `/api/menu` lazily on first open. `PickCard` = compact MenuItem + `QuantitySelector`. Box mode: `BoxSuggestionCard` (Add box → `addItem` with fresh `boxID`, same payload as BoxBuilder; Customize → opens `BoxBuilder` in build mode via its new optional `initialContents` prop). Clarify mode: intro shown as a question bubble.
+- `app/components/MenuAssistant.tsx` — mounted once in `app/layout.tsx` (inside Providers), hidden on `/admin`. Minimized = gradient "Ask Sprinkle" pill bottom-left (lifts above CartBar on mobile via exported `hideBarPaths`); open = non-blocking floating panel. `useObject` lives in the always-mounted root so minimizing keeps answers. Fetches `/api/menu` lazily on first open. `PickCard` = compact MenuItem + `QuantitySelector`. Box mode: `BoxSuggestionCard` (Add box → `addItem` with fresh `boxID`, same payload as BoxBuilder; Customize → opens `BoxBuilder` in build mode via its new optional `initialContents` prop). Clarify mode: intro shown as a question bubble.
 
 **Key design rule:** the model only returns product **ids**; name/price/image always come from the real menu (unknown ids dropped, dupes removed). `/api/orders` re-prices server-side anyway.
 
 **Gotchas learned**
 - `ai` v7: `streamObject` and `experimental_useObject` are gone → `streamText({ output: Output.object(...) })` + `useObject`. `system` → `instructions`; `result.toTextStreamResponse()` deprecated. Check `node_modules/ai/docs` before using SDK APIs.
 - Stream errors don't throw (try/catch never sees them) and the response is already 200 → client sees empty object → UI shows generic "couldn't answer". Aborts are silent too (only `onAbort`).
-- Gemini: retires models fast (2.5-* "no longer available to new users"); free tier ≈20 req/day/model; frequent 503 "high demand" on `gemini-3.5-flash`; Gemini 3 uses `thinkingLevel` (not `thinkingBudget`), `minimal` rejected by 3.5-flash.
-- Open/deferred: friendly "busy" message for provider 503s (user: leave it, prod will be paid). No tests yet for the assistant (candidates: `getModelConfig`, id→card resolution, route 429 — mock the provider).
+- Gemini: retires models fast (2.5-* "no longer available to new users"); user is on the paid tier now (the old free tier was ≈20 req/day/model); frequent 503 "high demand" was seen on `gemini-3.5-flash` (the app now uses `gemini-3.1-flash-lite`); Gemini 3 uses `thinkingLevel` (not `thinkingBudget`), `minimal` rejected by 3.5-flash.
+- Open/deferred: friendly "busy" message for provider 503s (user: leave it). No tests yet for the assistant (candidates: `getModelConfig`, id→card resolution, route 429 — mock the provider).
 
 **Decided 2026-12-02:** one request; the model picks the task via `mode` in a flat schema (safer than discriminatedUnion across Gemini/Claude). Tool calling (useChat + tools) was considered and **rejected by the user as over-engineered — don't re-propose it.**
 
-**Progress:** foundation ✅ · (1) box ✅ · clarify ✅ (box/clarify verified in mock mode only, not yet against a real model) · **(2) group — NEXT** · (4) order.
+**Extra mode `clear` (2026-12-06):** "clear my cart" → model returns `mode:"clear"` + a confirm-question intro; `ClearCartCard` in `MenuAssistant.tsx` shows Clear/Keep buttons and only the button click dispatches `clearCart()` (never auto-clear: destructive + model can misread). Whole-cart only; **per-item removal deliberately deferred** (would need the cart summary sent to the model; boxes keyed by `boxID`). Mock word `#clear`.
+
+**Progress:** foundation ✅ · (1) box ✅ · clarify ✅ · clear ✅ (all tested by the user against the real model, 2026-12-07, before the Sprinkle voice was added to the prompt) · Sprinkle identity ✅ · **(2) group — NEXT** · (4) order.
 
 **Recipe for adding a mode** (keep this order): 1) `schema.ts`: add to `ASSISTANT_MODES` + optional fields; 2) `prompt.ts`: add the mode rule; 3) `mockModel.ts`: add a `#<mode>` magic word; 4) `MenuAssistant.tsx`: resolve ids against `itemsById`/`menu` (drop unknown, cap counts), render a result card, include it in `resultCount`, `key={askCount}` on stateful cards; 5) verify in mock mode on a throwaway server (`AI_PROVIDER=mock GOOGLE_GENERATIVE_AI_API_KEY= ANTHROPIC_API_KEY= npx next dev -p 3100`, blanked keys = can't hit a real provider; kill it after); 6) update this section.
 

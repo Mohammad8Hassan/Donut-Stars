@@ -41,7 +41,7 @@ export default function RootLayout({
                 </main>
 
                 <CartBar />
-                {/* Global floating AI assistant (inside <Providers> because its cards use the Redux cart) */}
+                {/* Inside Providers: its cards use the Redux cart */}
                 <MenuAssistant />
                 <div className="shrink-0">
                   <Footer />

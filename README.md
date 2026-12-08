@@ -1,12 +1,13 @@
 # 🍩 Donut Stars
 
-A full-stack donut shop e-commerce app: browse the menu, build your own box, check out, and track your order live. It has a customer account area and an admin dashboard.
+A full-stack donut shop e-commerce app: browse the menu, build your own box, check out, and track your order live, with help from Sprinkle, an AI menu assistant. It has a customer account area and an admin dashboard.
 
 **🌐 Live demo: [donutstars.up.railway.app](https://donutstars.up.railway.app/)**
 
 ## Features
 
 **Customers**
+- **Sprinkle**, an AI menu assistant that suggests items and fills boxes ([details](#sprinkle-the-ai-menu-assistant)).
 - Browse the menu of donuts, drinks and pre-sized boxes (3 / 6 / 12), with tags and category filters.
 - **Box builder**: pick exactly which donuts go into each box. Several boxes with different contents can sit in the cart at once and be edited independently.
 - Persistent cart, saved per user (or per guest) in `localStorage`.
@@ -25,9 +26,29 @@ A full-stack donut shop e-commerce app: browse the menu, build your own box, che
 | Framework | Next.js 13 (App Router), React 18, TypeScript |
 | Styling | Tailwind CSS, shadcn/ui (Radix primitives), Embla carousel, Recharts |
 | State | Redux Toolkit (cart), RTK Query (order tracking), React Context (auth) |
+| AI | Vercel AI SDK with Google Gemini (`gemini-3.1-flash-lite`), Zod structured output |
 | Database | MySQL via `mysql2` with hand-written, parameterized SQL (no ORM) |
 | Auth | JWT access token (15 min) + refresh token (7 days) in cookies; `jose` in edge middleware, `jsonwebtoken` on the server; `bcrypt` for passwords |
 | Hosting | Railway (app, MySQL, cron) |
+
+## Sprinkle, the AI menu assistant
+
+A floating chat helper on every customer page. Describe what you want in plain words and it answers with something you can act on:
+
+| You type | Sprinkle shows |
+| --- | --- |
+| "Something fruity" | Up to 3 recommendation cards with a reason and add-to-cart |
+| "A box of 6 for the office" | A pre-filled box: add it as is, or customize it in the box builder |
+| A vague request | A follow-up question |
+| "Clear my cart" | A confirmation card; nothing is cleared until you click |
+
+How it works:
+
+- **One request, structured output.** The model picks a `mode` and fills a Zod schema, which streams to the browser so results appear as they're generated.
+- **The model can't invent products or prices.** It only returns product ids. Names, prices and images come from the real menu, unknown ids are dropped, and checkout re-prices everything on the server anyway.
+- **No destructive actions on its own.** The model only reports intent; the customer confirms.
+- **Cost guardrails.** Per-IP and site-wide rate limits (in memory, so they assume a single instance), a 300-character input cap, an output token cap, a 20-second timeout, no automatic retries, and a kill switch (`AI_ASSISTANT_ENABLED=false`).
+- **Mock mode.** `AI_PROVIDER=mock` runs the whole flow with a fake model, so the UI can be developed without an API key or cost. Magic words such as `#box`, `#clear`, `#slow` or `#error` force specific states.
 
 ## Engineering highlights
 
@@ -48,6 +69,7 @@ app/
   menu/ checkout/ payment/ track/ account/ admin/ ...   Pages
 components/ui/    shadcn/ui primitives
 lib/              DB pool, auth/session, order loading & status logic
+  ai/             Model config, prompt, schema and mock model for Sprinkle
 db/schema.sql     Full MySQL schema
 scripts/          Cron helpers
 middleware.ts     Role-based route protection
@@ -94,6 +116,11 @@ ADMIN_SETUP_KEY=change-me
 # Optional order-status backstop (see scripts/cron-once.mjs)
 CRON_SECRET=change-me
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
+
+# Sprinkle (use AI_PROVIDER=mock to run it without a key)
+AI_PROVIDER=google
+GOOGLE_GENERATIVE_AI_API_KEY=your-key
+AI_ASSISTANT_ENABLED=true
 ```
 
 ### Scripts
@@ -104,6 +131,7 @@ NEXT_PUBLIC_BASE_URL=http://localhost:3000
 | `npm run build` | Production build |
 | `npm start` | Run the production build |
 | `npm run lint` | Lint with ESLint |
+| `npm test` | Run the Vitest tests in watch mode |
 | `npm run cron` | Local always-on worker that hits the order-update endpoint |
 
 ## Author
